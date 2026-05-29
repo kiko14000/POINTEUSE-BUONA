@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Pointeuse">
+<title>Pointeuse — La Buona Tavola</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f3; min-height: 100vh; }
+  .screen { display: none; padding: 20px; max-width: 700px; margin: 0 auto; }
+  .screen.active { display: block; }
+  h1 { font-size: 22px; font-weight: 500; color: #1a1a1a; margin-bottom: 6px; }
+  h2 { font-size: 18px; font-weight: 500; color: #1a1a1a; margin-bottom: 16px; }
+  .card { background: #fff; border: 0.5px solid rgba(0,0,0,0.12); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  .pin-display { display: flex; justify-content: center; gap: 10px; margin: 20px 0; }
+  .pin-dot { width: 14px; height: 14px; border-radius: 50%; background: rgba(0,0,0,0.2); transition: background 0.15s; }
+  .pin-dot.filled { background: #1a1a1a; }
+  .numpad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 300px; margin: 0 auto; }
+  .key { padding: 20px; font-size: 22px; font-weight: 500; background: #fff; border: 0.5px solid rgba(0,0,0,0.12); border-radius: 10px; cursor: pointer; text-align: center; color: #1a1a1a; user-select: none; transition: background 0.1s; }
+  .key:active { background: #efefed; }
+  .key.del { font-size: 16px; }
+  .key.empty { background: transparent; border-color: transparent; cursor: default; }
+  .btn { display: block; width: 100%; padding: 16px; font-size: 16px; font-weight: 500; border-radius: 10px; border: 0.5px solid rgba(0,0,0,0.2); background: #fff; color: #1a1a1a; cursor: pointer; text-align: center; margin-bottom: 10px; -webkit-appearance: none; }
+  .btn:active { background: #efefed; }
+  .btn.primary { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+  .btn.primary:active { opacity: 0.85; }
+  .btn.danger { border-color: #E24B4A; color: #E24B4A; }
+  .btn.success { border-color: #1D9E75; color: #1D9E75; }
+  .btn.warning { border-color: #BA7517; color: #BA7517; }
+  .btn.disabled { opacity: 0.35; pointer-events: none; }
+  .btn.small { padding: 10px; font-size: 14px; }
+  .status-row { display: flex; align-items: center; justify-content: space-between; padding: 9px 0; border-bottom: 0.5px solid rgba(0,0,0,0.08); font-size: 14px; }
+  .status-row:last-child { border-bottom: none; }
+  .status-label { color: #888; }
+  .status-val { font-weight: 500; color: #1a1a1a; }
+  .badge { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 500; }
+  .badge.green { background: #EAF3DE; color: #3B6D11; }
+  .badge.amber { background: #FAEEDA; color: #854F0B; }
+  .badge.gray { background: #F1EFE8; color: #5F5E5A; }
+  .badge.blue { background: #E6F1FB; color: #185FA5; }
+  .error-msg { color: #E24B4A; font-size: 14px; text-align: center; margin: 8px 0; min-height: 20px; }
+  .section-title { font-size: 11px; font-weight: 500; color: #888; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 10px; }
+  .meal-row { display: flex; gap: 10px; margin-bottom: 4px; }
+  .meal-btn { flex: 1; padding: 14px 8px; font-size: 14px; border-radius: 8px; border: 0.5px solid rgba(0,0,0,0.12); background: #fff; color: #888; cursor: pointer; text-align: center; -webkit-appearance: none; }
+  .meal-btn.active { border-color: #1D9E75; background: #EAF3DE; color: #3B6D11; font-weight: 500; }
+  .back-btn { display: flex; align-items: center; gap: 6px; font-size: 15px; color: #888; cursor: pointer; margin-bottom: 20px; background: none; border: none; padding: 0; -webkit-appearance: none; }
+  .admin-tabs { display: flex; gap: 8px; margin-bottom: 20px; overflow-x: auto; }
+  .tab { padding: 8px 16px; border-radius: 8px; font-size: 14px; border: 0.5px solid rgba(0,0,0,0.12); background: #fff; color: #888; cursor: pointer; white-space: nowrap; }
+  .tab.active { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; padding: 8px 8px; font-weight: 500; color: #888; border-bottom: 0.5px solid rgba(0,0,0,0.1); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+  td { padding: 9px 8px; border-bottom: 0.5px solid rgba(0,0,0,0.07); color: #1a1a1a; }
+  tr:last-child td { border-bottom: none; }
+  input[type="text"] { width: 100%; padding: 12px; border: 0.5px solid rgba(0,0,0,0.2); border-radius: 8px; font-size: 15px; color: #1a1a1a; background: #fff; margin-bottom: 10px; -webkit-appearance: none; outline: none; }
+  .time-big { font-size: 36px; font-weight: 300; color: #1a1a1a; text-align: center; margin: 8px 0 4px; letter-spacing: -1px; }
+  .date-small { font-size: 14px; color: #888; text-align: center; margin-bottom: 24px; }
+  .month-select { display: flex; gap: 10px; margin-bottom: 16px; }
+  .month-select select { flex: 1; padding: 10px 12px; border: 0.5px solid rgba(0,0,0,0.2); border-radius: 8px; font-size: 14px; color: #1a1a1a; background: #fff; -webkit-appearance: none; }
+  .summary-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+  .stat-card { background: #f0ede8; border-radius: 8px; padding: 12px; text-align: center; }
+  .stat-val { font-size: 22px; font-weight: 500; color: #1a1a1a; }
+  .stat-label { font-size: 11px; color: #888; margin-top: 2px; }
+  .logo-text { font-size: 13px; font-style: italic; color: #888; text-align: center; letter-spacing: 0.02em; margin-bottom: 4px; }
+  .app-title { font-size: 26px; font-weight: 500; text-align: center; color: #1a1a1a; margin-bottom: 4px; }
+  .emp-avatar { width: 44px; height: 44px; border-radius: 50%; background: #E6F1FB; color: #185FA5; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 500; }
+  #clockBar { position: fixed; top: 0; left: 0; right: 0; background: rgba(245,245,243,0.95); padding: 10px 16px 6px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: #888; z-index: 100; border-bottom: 0.5px solid rgba(0,0,0,0.08); backdrop-filter: blur(10px); }
+  .screens-wrap { padding-top: 36px; }
+  code { font-family: 'Courier New', monospace; font-size: 13px; background: #f0ede8; padding: 2px 6px; border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<div id="clockBar">
+  <span>🍽️ La Buona Tavola</span>
+  <span id="clockTop">--:--</span>
+</div>
+
+<div class="screens-wrap">
+
+<!-- ACCUEIL -->
+<div id="screen-home" class="screen active">
+  <div style="min-height: calc(100vh - 36px); display: flex; flex-direction: column; justify-content: center; padding: 20px;">
+    <div style="text-align:center; margin-bottom: 32px;">
+      <div style="font-size:48px; margin-bottom:8px;">🍽️</div>
+      <div class="logo-text">La Buona Tavola</div>
+      <div class="app-title">Pointeuse</div>
+    </div>
+    <div class="card">
+      <div class="time-big" id="homeClock">--:--</div>
+      <div class="date-small" id="homeDate"></div>
+      <button class="btn primary" onclick="goTo('screen-pin')">Pointer mon arrivée</button>
+      <button class="btn" style="color:#888; border-color:rgba(0,0,0,0.1);" onclick="goTo('screen-admin-pin')">Accès administrateur</button>
+    </div>
+  </div>
+</div>
+
+<!-- SAISIE CODE EMPLOYÉ -->
+<div id="screen-pin" class="screen">
+  <button class="back-btn" onclick="goTo('screen-home')">← Retour</button>
+  <h2>Entrez votre code</h2>
+  <div class="pin-display">
+    <div class="pin-dot" id="dot0"></div><div class="pin-dot" id="dot1"></div>
+    <div class="pin-dot" id="dot2"></div><div class="pin-dot" id="dot3"></div>
+  </div>
+  <div class="error-msg" id="pinError"></div>
+  <div class="numpad">
+    <div class="key" onclick="pinKey('1')">1</div><div class="key" onclick="pinKey('2')">2</div><div class="key" onclick="pinKey('3')">3</div>
+    <div class="key" onclick="pinKey('4')">4</div><div class="key" onclick="pinKey('5')">5</div><div class="key" onclick="pinKey('6')">6</div>
+    <div class="key" onclick="pinKey('7')">7</div><div class="key" onclick="pinKey('8')">8</div><div class="key" onclick="pinKey('9')">9</div>
+    <div class="key empty"></div><div class="key" onclick="pinKey('0')">0</div><div class="key del" onclick="pinDel()">⌫</div>
+  </div>
+</div>
+
+<!-- ACTIONS EMPLOYÉ -->
+<div id="screen-employee" class="screen">
+  <button class="back-btn" onclick="goTo('screen-home')">← Accueil</button>
+  <div class="card">
+    <div style="display:flex; align-items:center; gap:12px; margin-bottom:16px;">
+      <div class="emp-avatar" id="empAvatar">?</div>
+      <div>
+        <div style="font-size:19px; font-weight:500; color:#1a1a1a;" id="empName">–</div>
+        <div style="font-size:13px; color:#888;" id="empShiftInfo">–</div>
+      </div>
+    </div>
+    <div class="status-row"><span class="status-label">Statut</span><span id="empStatus"><span class="badge gray">Hors service</span></span></div>
+    <div class="status-row"><span class="status-label">Arrivée</span><span class="status-val" id="empArrival">–</span></div>
+    <div class="status-row"><span class="status-label">Pause</span><span class="status-val" id="empPause">–</span></div>
+  </div>
+  <div id="mealSection" style="display:none;" class="card">
+    <div class="section-title">Repas de ce service</div>
+    <div class="meal-row" id="mealRow"></div>
+  </div>
+  <button class="btn primary" id="btnStart" onclick="doAction('start')">Démarrer le service</button>
+  <button class="btn warning disabled" id="btnPauseStart" onclick="doAction('pause_start')">Début de pause</button>
+  <button class="btn success disabled" id="btnPauseEnd" onclick="doAction('pause_end')">Fin de pause</button>
+  <button class="btn danger disabled" id="btnEnd" onclick="doAction('end')">Fin du service</button>
+</div>
+
+<!-- ADMIN PIN -->
+<div id="screen-admin-pin" class="screen">
+  <button class="back-btn" onclick="goTo('screen-home')">← Retour</button>
+  <h2>Code administrateur</h2>
+  <div class="pin-display">
+    <div class="pin-dot" id="adot0"></div><div class="pin-dot" id="adot1"></div>
+    <div class="pin-dot" id="adot2"></div><div class="pin-dot" id="adot3"></div>
+  </div>
+  <div class="error-msg" id="adminPinError"></div>
+  <div class="numpad">
+    <div class="key" onclick="adminKey('1')">1</div><div class="key" onclick="adminKey('2')">2</div><div class="key" onclick="adminKey('3')">3</div>
+    <div class="key" onclick="adminKey('4')">4</div><div class="key" onclick="adminKey('5')">5</div><div class="key" onclick="adminKey('6')">6</div>
+    <div class="key" onclick="adminKey('7')">7</div><div class="key" onclick="adminKey('8')">8</div><div class="key" onclick="adminKey('9')">9</div>
+    <div class="key empty"></div><div class="key" onclick="adminKey('0')">0</div><div class="key del" onclick="adminDel()">⌫</div>
+  </div>
+</div>
+
+<!-- ADMIN DASHBOARD -->
+<div id="screen-admin" class="screen">
+  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
+    <h1>Administration</h1>
+    <button class="btn small" style="width:auto; padding:6px 14px;" onclick="goTo('screen-home')">Quitter</button>
+  </div>
+  <div class="admin-tabs">
+    <div class="tab active" onclick="adminTab('pointages')" id="tab-pointages">Pointages</div>
+    <div class="tab" onclick="adminTab('employes')" id="tab-employes">Employés</div>
+    <div class="tab" onclick="adminTab('parametres')" id="tab-parametres">Paramètres</div>
+  </div>
+
+  <div id="admin-pointages">
+    <div class="month-select">
+      <select id="filterMonth" onchange="refreshAdmin()"></select>
+      <select id="filterEmp" onchange="refreshAdmin()"><option value="">Tous</option></select>
+    </div>
+    <div class="summary-stats" id="adminStats"></div>
+    <div class="card" style="overflow-x:auto; padding:12px;">
+      <table>
+        <thead><tr><th>Employé</th><th>Date</th><th>Arrivée</th><th>Fin</th><th>Heures</th><th>Pauses</th><th>Repas</th></tr></thead>
+        <tbody id="adminBody"></tbody>
+      </table>
+    </div>
+    <button class="btn primary" onclick="exportExcel()">📊 Exporter Excel (comptable)</button>
+  </div>
+
+  <div id="admin-employes" style="display:none;">
+    <div class="card">
+      <div class="section-title">Ajouter un employé</div>
+      <input type="text" id="newEmpName" placeholder="Prénom Nom" />
+      <input type="text" id="newEmpCode" placeholder="Code (4 chiffres)" maxlength="4" inputmode="numeric" />
+      <button class="btn primary" onclick="addEmployee()">Ajouter</button>
+      <div class="error-msg" id="empAddError"></div>
+    </div>
+    <div class="card">
+      <div class="section-title">Employés actifs</div>
+      <table><thead><tr><th>Nom</th><th>Code</th><th></th></tr></thead><tbody id="empListBody"></tbody></table>
+    </div>
+  </div>
+
+  <div id="admin-parametres" style="display:none;">
+    <div class="card">
+      <div class="section-title">Nom du restaurant</div>
+      <input type="text" id="restaurantName" value="La Buona Tavola" />
+      <button class="btn" onclick="saveSettings()">Enregistrer</button>
+    </div>
+    <div class="card">
+      <div class="section-title">Code administrateur</div>
+      <input type="text" id="newAdminCode" placeholder="Nouveau code (4 chiffres)" maxlength="4" inputmode="numeric" />
+      <button class="btn" onclick="changeAdminCode()">Modifier le code</button>
+      <div class="error-msg" id="settingsError"></div>
+    </div>
+    <div class="card">
+      <div class="section-title">Réinitialisation des données</div>
+      <button class="btn danger small" onclick="resetAllData()">Supprimer tous les pointages</button>
+    </div>
+  </div>
+</div>
+
+</div><!-- end screens-wrap -->
+
+<script>
+const STORAGE_KEY = 'buonatavola_pointeuse_v1';
+
+const DEFAULT_STATE = {
+  adminCode: '1913',
+  restaurantName: 'La Buona Tavola',
+  employees: [
+    { id: 1, name: 'Carmel',     code: '0001', active: true },
+    { id: 2, name: 'Nolwen',     code: '0002', active: true },
+    { id: 3, name: 'Pascaline',  code: '0003', active: true },
+    { id: 4, name: 'Morgane',    code: '0004', active: true },
+    { id: 5, name: 'Saisonnier', code: '0005', active: true }
+  ],
+  records: [],
+  nextId: 6
+};
+
+function loadData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch(e) {}
+  return JSON.parse(JSON.stringify(DEFAULT_STATE));
+}
+function saveData() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+let state = loadData();
+let pinBuffer = '', adminBuffer = '';
+let currentEmpId = null, currentRecordId = null;
+
+function pad2(n) { return String(n).padStart(2,'0'); }
+function now() { const d=new Date(); return pad2(d.getHours())+':'+pad2(d.getMinutes()); }
+function todayStr() { const d=new Date(); return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate()); }
+
+function updateClock() {
+  const d = new Date();
+  const t = pad2(d.getHours())+':'+pad2(d.getMinutes());
+  const days = ['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
+  const months = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+  const dateStr = days[d.getDay()]+' '+d.getDate()+' '+months[d.getMonth()]+' '+d.getFullYear();
+  document.getElementById('homeClock').textContent = t;
+  document.getElementById('homeDate').textContent = dateStr;
+  document.getElementById('clockTop').textContent = t;
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+function goTo(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  pinBuffer = ''; adminBuffer = '';
+  updatePinDots(); updateAdminDots();
+  const pe = document.getElementById('pinError');
+  if(pe) pe.textContent = '';
+  window.scrollTo(0,0);
+}
+
+function updatePinDots() { for(let i=0;i<4;i++) document.getElementById('dot'+i).classList.toggle('filled', i<pinBuffer.length); }
+function updateAdminDots() { for(let i=0;i<4;i++) document.getElementById('adot'+i).classList.toggle('filled', i<adminBuffer.length); }
+
+function pinKey(k) {
+  if(pinBuffer.length>=4) return;
+  pinBuffer+=k; updatePinDots();
+  document.getElementById('pinError').textContent='';
+  if(pinBuffer.length===4) setTimeout(checkPin, 80);
+}
+function pinDel() { pinBuffer=pinBuffer.slice(0,-1); updatePinDots(); }
+
+function checkPin() {
+  const emp = state.employees.find(e => e.code===pinBuffer && e.active);
+  if(!emp) {
+    document.getElementById('pinError').textContent='Code incorrect. Réessayez.';
+    setTimeout(()=>{ pinBuffer=''; updatePinDots(); }, 900);
+    return;
+  }
+  currentEmpId = emp.id;
+  openEmployeeScreen(emp);
+}
+
+function getInitials(name) { return name.split(' ').map(w=>w[0]).join('').toUpperCase().slice(0,2); }
+
+function openEmployeeScreen(emp) {
+  document.getElementById('empName').textContent = emp.name;
+  document.getElementById('empAvatar').textContent = getInitials(emp.name);
+  const rec = state.records.find(r=>r.empId===emp.id && r.date===todayStr() && !r.endTime);
+  currentRecordId = rec ? rec.id : null;
+  refreshEmployeeScreen();
+  goTo('screen-employee');
+}
+
+function refreshEmployeeScreen() {
+  const rec = currentRecordId ? state.records.find(r=>r.id===currentRecordId) : null;
+  const statusEl = document.getElementById('empStatus');
+  const arrivalEl = document.getElementById('empArrival');
+  const pauseEl = document.getElementById('empPause');
+  const shiftInfo = document.getElementById('empShiftInfo');
+  const btnStart = document.getElementById('btnStart');
+  const btnPS = document.getElementById('btnPauseStart');
+  const btnPE = document.getElementById('btnPauseEnd');
+  const btnEnd = document.getElementById('btnEnd');
+  const mealSection = document.getElementById('mealSection');
+
+  if(!rec) {
+    statusEl.innerHTML='<span class="badge gray">Hors service</span>';
+    arrivalEl.textContent='–'; pauseEl.textContent='–';
+    shiftInfo.textContent='Aucun service en cours';
+    btnStart.classList.remove('disabled');
+    btnPS.classList.add('disabled'); btnPE.classList.add('disabled'); btnEnd.classList.add('disabled');
+    mealSection.style.display='none';
+    return;
+  }
+
+  arrivalEl.textContent = rec.startTime;
+  const todayRecs = state.records.filter(r=>r.empId===currentEmpId && r.date===todayStr());
+  const sNum = todayRecs.findIndex(r=>r.id===rec.id)+1;
+  shiftInfo.textContent = 'Service '+sNum+' — '+todayStr().split('-').reverse().join('/');
+
+  let totalPause=0;
+  (rec.pauses||[]).forEach(p=>{ if(p.start&&p.end) totalPause+=timeToMin(p.end)-timeToMin(p.start); });
+
+  if(rec.pauseActive) {
+    statusEl.innerHTML='<span class="badge amber">En pause</span>';
+    const lp=rec.pauses[rec.pauses.length-1];
+    pauseEl.textContent='Début : '+lp.start+(totalPause>0?' — total : '+totalPause+'min':'');
+    btnStart.classList.add('disabled'); btnPS.classList.add('disabled');
+    btnPE.classList.remove('disabled'); btnEnd.classList.add('disabled');
+  } else {
+    statusEl.innerHTML='<span class="badge green">En service</span>';
+    pauseEl.textContent=totalPause>0?totalPause+' min':'Aucune';
+    btnStart.classList.add('disabled'); btnPS.classList.remove('disabled');
+    btnPE.classList.add('disabled'); btnEnd.classList.remove('disabled');
+  }
+
+  mealSection.style.display='block';
+  const h = new Date().getHours();
+  const mt = h<16?'midi':'soir';
+  const mk = 'repas_'+mt;
+  document.getElementById('mealRow').innerHTML=`
+    <button class="meal-btn ${rec[mk]===true?'active':''}" onclick="setMeal(true)">Repas ${mt} pris</button>
+    <button class="meal-btn ${rec[mk]===false?'active':''}" onclick="setMeal(false)">Pas de repas</button>`;
+}
+
+function setMeal(taken) {
+  const rec=state.records.find(r=>r.id===currentRecordId);
+  if(!rec) return;
+  const h=new Date().getHours();
+  rec[h<16?'repas_midi':'repas_soir']=taken;
+  saveData(); refreshEmployeeScreen();
+}
+
+function doAction(action) {
+  const t = now();
+  if(action==='start') {
+    const nr={ id:Date.now(), empId:currentEmpId, date:todayStr(), startTime:t, endTime:null, pauses:[], pauseActive:false, repas_midi:null, repas_soir:null };
+    state.records.push(nr); currentRecordId=nr.id;
+    saveData(); refreshEmployeeScreen();
+  } else if(action==='pause_start') {
+    const rec=state.records.find(r=>r.id===currentRecordId); if(!rec) return;
+    rec.pauses.push({start:t,end:null}); rec.pauseActive=true;
+    saveData(); refreshEmployeeScreen();
+  } else if(action==='pause_end') {
+    const rec=state.records.find(r=>r.id===currentRecordId); if(!rec) return;
+    rec.pauses[rec.pauses.length-1].end=t; rec.pauseActive=false;
+    saveData(); refreshEmployeeScreen();
+  } else if(action==='end') {
+    const rec=state.records.find(r=>r.id===currentRecordId); if(!rec) return;
+    rec.endTime=t; rec.pauseActive=false; saveData();
+    document.getElementById('empStatus').innerHTML='<span class="badge blue">Service terminé ✓</span>';
+    setTimeout(()=>goTo('screen-home'), 1600);
+  }
+}
+
+function timeToMin(t) { const[h,m]=t.split(':').map(Number); return h*60+m; }
+function minToH(m) { return Math.floor(m/60)+'h'+pad2(m%60); }
+
+function adminKey(k) {
+  if(adminBuffer.length>=4) return;
+  adminBuffer+=k; updateAdminDots();
+  document.getElementById('adminPinError').textContent='';
+  if(adminBuffer.length===4) setTimeout(checkAdminPin, 80);
+}
+function adminDel() { adminBuffer=adminBuffer.slice(0,-1); updateAdminDots(); }
+
+function checkAdminPin() {
+  if(adminBuffer!==state.adminCode) {
+    document.getElementById('adminPinError').textContent='Code incorrect.';
+    setTimeout(()=>{ adminBuffer=''; updateAdminDots(); },900);
+    return;
+  }
+  goTo('screen-admin');
+  populateFilters(); refreshAdmin(); populateEmpList();
+  document.getElementById('restaurantName').value=state.restaurantName;
+}
+
+function adminTab(tab) {
+  ['pointages','employes','parametres'].forEach(t=>{
+    document.getElementById('admin-'+t).style.display=t===tab?'block':'none';
+    document.getElementById('tab-'+t).classList.toggle('active',t===tab);
+  });
+  if(tab==='employes') populateEmpList();
+}
+
+function populateFilters() {
+  const ms=document.getElementById('filterMonth');
+  const es=document.getElementById('filterEmp');
+  const months=new Set();
+  state.records.forEach(r=>months.add(r.date.slice(0,7)));
+  const n=new Date(); months.add(n.getFullYear()+'-'+pad2(n.getMonth()+1));
+  const mn=['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
+  ms.innerHTML=[...months].sort().reverse().map(m=>{const[y,mo]=m.split('-');return`<option value="${m}">${mn[parseInt(mo)-1]} ${y}</option>`;}).join('');
+  es.innerHTML='<option value="">Tous</option>'+state.employees.filter(e=>e.active).map(e=>`<option value="${e.id}">${e.name}</option>`).join('');
+}
+
+function refreshAdmin() {
+  const month=document.getElementById('filterMonth').value;
+  const empId=document.getElementById('filterEmp').value;
+  let recs=state.records.filter(r=>r.date.startsWith(month)&&r.endTime);
+  if(empId) recs=recs.filter(r=>r.empId==empId);
+  recs.sort((a,b)=>a.date.localeCompare(b.date)||a.startTime.localeCompare(b.startTime));
+  let tw=0,tp=0,tm=0;
+  document.getElementById('adminBody').innerHTML=recs.map(r=>{
+    const emp=state.employees.find(e=>e.id===r.empId);
+    const worked=timeToMin(r.endTime)-timeToMin(r.startTime);
+    let pause=0; (r.pauses||[]).forEach(p=>{if(p.start&&p.end)pause+=timeToMin(p.end)-timeToMin(p.start);});
+    const net=worked-pause; tw+=net; tp+=pause;
+    const[ry,rm,rd]=r.date.split('-');
+    let meals=[];
+    if(r.repas_midi===true){meals.push('Midi ✓');tm++;}else if(r.repas_midi===false)meals.push('Midi ✗');
+    if(r.repas_soir===true){meals.push('Soir ✓');tm++;}else if(r.repas_soir===false)meals.push('Soir ✗');
+    return`<tr><td>${emp?emp.name:'?'}</td><td>${rd}/${rm}</td><td>${r.startTime}</td><td>${r.endTime}</td><td>${minToH(net)}</td><td>${pause>0?pause+'min':'–'}</td><td style="font-size:11px;">${meals.join(' ')||'–'}</td></tr>`;
+  }).join('');
+  document.getElementById('adminStats').innerHTML=`
+    <div class="stat-card"><div class="stat-val">${minToH(tw)}</div><div class="stat-label">Heures travaillées</div></div>
+    <div class="stat-card"><div class="stat-val">${minToH(tp)}</div><div class="stat-label">Temps de pause</div></div>
+    <div class="stat-card"><div class="stat-val">${tm}</div><div class="stat-label">Repas pris</div></div>`;
+}
+
+function populateEmpList() {
+  document.getElementById('empListBody').innerHTML=state.employees.filter(e=>e.active).map(e=>
+    `<tr><td>${e.name}</td><td><code>${e.code}</code></td><td><button class="btn small danger" style="width:auto;padding:4px 10px;" onclick="removeEmployee(${e.id})">Retirer</button></td></tr>`
+  ).join('');
+}
+
+function addEmployee() {
+  const name=document.getElementById('newEmpName').value.trim();
+  const code=document.getElementById('newEmpCode').value.trim();
+  const err=document.getElementById('empAddError');
+  if(!name){err.textContent='Entrez un nom.';return;}
+  if(!/^\d{4}$/.test(code)){err.textContent='Code : 4 chiffres requis.';return;}
+  if(state.employees.find(e=>e.code===code&&e.active)){err.textContent='Ce code est déjà utilisé.';return;}
+  state.employees.push({id:state.nextId++,name,code,active:true});
+  saveData();
+  document.getElementById('newEmpName').value='';
+  document.getElementById('newEmpCode').value='';
+  err.textContent='';
+  populateEmpList(); populateFilters();
+}
+
+function removeEmployee(id) {
+  if(!confirm('Retirer cet employé ? Ses pointages sont conservés.')) return;
+  const e=state.employees.find(e=>e.id===id); if(e) e.active=false;
+  saveData(); populateEmpList();
+}
+
+function saveSettings() {
+  const name=document.getElementById('restaurantName').value.trim();
+  if(name){state.restaurantName=name; saveData(); alert('Nom enregistré !');}
+}
+
+function changeAdminCode() {
+  const code=document.getElementById('newAdminCode').value.trim();
+  const err=document.getElementById('settingsError');
+  if(!/^\d{4}$/.test(code)){err.textContent='Code invalide (4 chiffres).';return;}
+  state.adminCode=code; saveData();
+  err.style.color='#1D9E75'; err.textContent='Code modifié !';
+  document.getElementById('newAdminCode').value='';
+  setTimeout(()=>{err.textContent='';err.style.color='';},2000);
+}
+
+function resetAllData() {
+  if(!confirm('Supprimer TOUS les pointages ? Irréversible.')) return;
+  state.records=[]; saveData(); refreshAdmin();
+}
+
+function exportExcel() {
+  const month=document.getElementById('filterMonth').value;
+  const[y,mo]=month.split('-');
+  const mn=['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
+  const ml=mn[parseInt(mo)-1]+' '+y;
+  const wb=XLSX.utils.book_new();
+
+  state.employees.filter(e=>e.active).forEach(emp=>{
+    const recs=state.records.filter(r=>r.empId===emp.id&&r.date.startsWith(month)&&r.endTime).sort((a,b)=>a.date.localeCompare(b.date));
+    const rows=[
+      ['La Buona Tavola — Pointages : '+emp.name+' — '+ml],[],
+      ['Date','Arrivée','Fin de service','Heures brutes','Pauses (min)','Heures nettes','Repas midi','Repas soir']
+    ];
+    let tn=0,tp=0,midi=0,soir=0,midiNo=0,soirNo=0;
+    recs.forEach(r=>{
+      const w=timeToMin(r.endTime)-timeToMin(r.startTime);
+      let p=0; (r.pauses||[]).forEach(x=>{if(x.start&&x.end)p+=timeToMin(x.end)-timeToMin(x.start);});
+      const net=w-p; tn+=net; tp+=p;
+      const[ry,rm,rd]=r.date.split('-');
+      const ms=r.repas_midi===true?'Pris':r.repas_midi===false?'Non pris':'–';
+      const ss=r.repas_soir===true?'Pris':r.repas_soir===false?'Non pris':'–';
+      if(r.repas_midi===true)midi++; if(r.repas_midi===false)midiNo++;
+      if(r.repas_soir===true)soir++; if(r.repas_soir===false)soirNo++;
+      rows.push([rd+'/'+rm+'/'+ry, r.startTime, r.endTime, (w/60).toFixed(2), p, (net/60).toFixed(2), ms, ss]);
+    });
+    rows.push([]);
+    rows.push(['TOTAL','','','',(tp).toString(),(tn/60).toFixed(2),midi+' pris',soir+' pris']);
+    rows.push([]);
+    rows.push(['Repas midi non pris (à indemniser) :',midiNo]);
+    rows.push(['Repas soir non pris (à indemniser) :',soirNo]);
+    const ws=XLSX.utils.aoa_to_sheet(rows);
+    ws['!cols']=[14,10,14,13,13,13,12,12].map(w=>({wch:w}));
+    XLSX.utils.book_append_sheet(wb,ws,emp.name.slice(0,25));
+  });
+
+  const sum=[['La Buona Tavola — Récapitulatif '+ml],[],['Employé','Jours','Heures nettes','Repas midi pris','Repas soir pris','Midi à indemniser','Soir à indemniser']];
+  state.employees.filter(e=>e.active).forEach(emp=>{
+    const recs=state.records.filter(r=>r.empId===emp.id&&r.date.startsWith(month)&&r.endTime);
+    const dates=new Set(recs.map(r=>r.date));
+    let tn=0,midi=0,soir=0,midiNo=0,soirNo=0;
+    recs.forEach(r=>{
+      const w=timeToMin(r.endTime)-timeToMin(r.startTime);
+      let p=0; (r.pauses||[]).forEach(x=>{if(x.start&&x.end)p+=timeToMin(x.end)-timeToMin(x.start);});
+      tn+=w-p;
+      if(r.repas_midi===true)midi++; if(r.repas_midi===false)midiNo++;
+      if(r.repas_soir===true)soir++; if(r.repas_soir===false)soirNo++;
+    });
+    sum.push([emp.name,dates.size,(tn/60).toFixed(2),midi,soir,midiNo,soirNo]);
+  });
+  const ws2=XLSX.utils.aoa_to_sheet(sum);
+  ws2['!cols']=[20,8,13,14,14,16,16].map(w=>({wch:w}));
+  XLSX.utils.book_append_sheet(wb,ws2,'Récapitulatif');
+  XLSX.writeFile(wb,'pointages_buonatavola_'+month+'.xlsx');
+}
+</script>
+</body>
+</html>
